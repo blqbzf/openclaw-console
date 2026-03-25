@@ -39,3 +39,11 @@ coverage/
 
 # Production
 *.tgz
+
+# 开发过程中的临时文件
+*.backup.*
+*-fixed.*
+*-old.*
+*.bak
+debug.html
+test-*.html
