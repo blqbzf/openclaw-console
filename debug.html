@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>数据流调试</title>
+    <style>
+        body { font-family: monospace; padding: 20px; background: #0f0f1a; color: #0f0; }
+        pre { background: #1a1a2e; padding: 15px; margin: 10px 0; border-radius: 5px; }
+        .success { color: #0f0; }
+        .error { color: #f00; }
+    </style>
+</head>
+<body>
+    <h1>🔍 数据流调试</h1>
+    <pre id="log">点击按钮开始调试...</pre>
+
+    <script type="module">
+        const log = (msg, type = 'info') => {
+            const time = new Date().toLocaleTimeString()
+            const line = document.createElement('div')
+            line.className = type
+            line.textContent = `[${time}] ${msg}`
+            document.getElementById('log').appendChild(line)
+        }
+
+        // 测试完整数据流
+        async function testDataFlow() {
+            document.getElementById('log').innerHTML = ''
+            
+            try {
+                log('1. 获取会话数据...')
+                const res1 = await fetch('http://localhost:3003/api/sessions')
+                const sessionsData = await res1.json()
+                log(`✅ 成功获取 ${sessionsData.sessions.recent.length} 个会话`, 'success')
+
+                log('2. 解析数据...')
+                const recent = sessionsData.sessions.recent
+                
+                // 统计重复会话
+                const botMap = new Map()
+                recent.forEach(s => {
+                    if (!botMap.has(s.agentId)) botMap.set(s.agentId, [])
+                    botMap.get(s.agentId).push(s)
+                })
+                
+                const duplicate = []
+                botMap.forEach((sessions, agentId) => {
+                    if (sessions.length > 1) {
+                        duplicate.push({
+                            name: sessions[0].sessionId,
+                            bot: agentId,
+                            count: sessions.length
+                        })
+                    }
+                })
+                
+                log(`✅ 找到 ${duplicate.length} 个重复会话组`, 'success')
+                duplicate.forEach(d => log(`   - ${d.bot}: ${d.count} 个会话`))
+
+                // 统计缓存异常
+                const anomaly = []
+                recent.forEach(s => {
+                    const cachePercent = s.cacheRead && s.totalTokens
+                        ? Math.round((s.cacheRead / s.totalTokens) * 100)
+                        : 0
+                    
+                    if (cachePercent > 100) {
+                        anomaly.push({
+                            name: s.sessionId,
+                            bot: s.agentId,
+                            cacheValue: cachePercent
+                        })
+                    }
+                })
+                
+                log(`✅ 找到 ${anomaly.length} 个缓存异常`, 'success')
+                anomaly.forEach(a => log(`   - ${a.bot}: ${a.cacheValue}%`))
+
+                log('3. 测试"解决"按钮点击...')
+                if (duplicate.length > 0 || anomaly.length > 0) {
+                    log('⚠️ 如果界面上没有显示这些数据，说明前端渲染有问题')
+                    log('⚠️ 请检查浏览器控制台（F12）是否有 React 错误')
+                } else {
+                    log('❌ 没有检测到问题会话', 'error')
+                }
+
+            } catch (e) {
+                log(`❌ 错误: ${e.message}`, 'error')
+                console.error(e)
+            }
+        }
+
+        // 自动运行
+        testDataFlow()
+    </script>
+</body>
+</html>
